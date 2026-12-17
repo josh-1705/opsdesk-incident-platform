@@ -323,11 +323,33 @@ Get-Content C:\Users\joshi\OneDrive\Documents\Opsdesk\server\.test-credentials.l
 
 ### Activity 1 — Incident Creation, Assignment, SLA & Notification Workflow Trace
 - **Prompt Submitted to CodeZero (`frigga.code0`)**: *"Trace how `createIncident` and `updateIncident` in `server/controllers/incidentController.js` generate sequential `INC-XXXX` IDs, compute SLA deadlines via `slaUtils.js`, log `IncidentActivity`, and create `Notification` records."*
-- **How CodeZero Helped**: Indexed and searched the repository to locate `createIncident`, `updateIncident`, and `server/controllers/incidentController.js` directly inside the VS Code CodeZero panel (see `docs/screenshots/08-codezero-investigation.png`).
-- **Independent Verification**: Manually inspected `server/controllers/incidentController.js`, `server/models/Counter.js`, `server/utils/slaUtils.js`, `server/models/IncidentActivity.js`, and `server/models/Notification.js`, and verified all behaviors through `server/tests/incidents.test.js` (`16/16` incident integration tests passing).
-- **Outcome**: Confirmed sequential `INC-XXXX` ID generation, severity-based SLA deadline calculation (`15m/2h`, `30m/4h`, `2h/24h`, `4h/72h`), chronological audit logging, and targeted notification creation.
+- **How CodeZero Helped**: Indexed and searched the repository in VS Code (`docs/screenshots/08-codezero-investigation.png`) to locate `createIncident`, `updateIncident`, `getNextIncidentId()`, `buildSlaDeadlines()`, `IncidentActivity.insertMany()`, and `createNotifications()`.
+- **Independent Verification**: Inspected `server/controllers/incidentController.js`, `server/models/Counter.js`, `server/utils/slaUtils.js`, and `server/tests/incidents.test.js` (`16/16` tests passing). Confirmed sequential `INC-XXXX` generation and SLA deadline recalculation on severity changes.
+- **Outcome**: Validated end-to-end persistence of incident records, SLA deadlines, chronological audit logs, and targeted notifications.
 
-*(Additional CodeZero investigation tasks performed during development—such as architecture exploration, RBAC auditing, and test review—can be added above in the same format.)*
+### Activity 2 — Full-Stack Architecture & Request Flow Exploration
+- **Prompt Submitted to CodeZero (`frigga.code0`)**: *"Explain the end-to-end request and state flow in OpsDesk from `client/src/context/IncidentsContext.jsx` and `client/src/services/api.js` through `server/server.js` and `server/routes/incidentRoutes.js` to MongoDB."*
+- **How CodeZero Helped**: Mapped the complete Client → Axios Interceptor → Express Router → Validation/Auth Middleware → Controller → Mongoose Models (`Incident`, `Counter`, `IncidentActivity`, `Notification`) pipeline across 4 source files.
+- **Independent Verification**: Cross-checked `createIncident` in `server/controllers/incidentController.js`: verified CodeZero's summary and clarified that `createIncident` emits an `Assignment` notification only when `assignedTo` is supplied during creation (not on unassigned incident creation), and `updateIncident` sends notifications on status transitions, assignments, and resolutions.
+- **Outcome**: Verified accurate synchronization between MongoDB writes, `IncidentsContext` UI refreshes (`fetchIncidents` / `fetchStats`), and notification dispatch.
+
+### Activity 3 — Authentication, RBAC & Rate-Limiting Security Audit
+- **Prompt Submitted to CodeZero (`frigga.code0`)**: *"Audit `server/routes/authRoutes.js`, `server/middleware/authMiddleware.js`, `server/middleware/roleMiddleware.js`, `server/middleware/rateLimitMiddleware.js`, `server/routes/incidentRoutes.js`, and `server/routes/userRoutes.js` for authentication, RBAC permissions, and role-escalation protections."*
+- **How CodeZero Helped**: Summarized all security controls across the routes and middleware—Bearer JWT verification with active-user checks, `authorize('Admin')` enforcement, `authLimiter` (`15` min window, max `30` requests per IP with `429` + `Retry-After`), Reporter-locked public registration, and self-modification protection on `PATCH /api/users/:id`.
+- **Independent Verification**: Reviewed `server/controllers/userController.js` (`listUsers`) directly and verified that all authenticated users can view *active* team members, while the `includeInactive=true` query filter is restricted to `Admin` users (catching a minor phrasing inversion in the AI summary). Verified all RBAC assertions with `npm.cmd test`.
+- **Outcome**: Confirmed zero role-escalation paths, proper `401`/`403`/`429` enforcement, and safe Admin-only user management.
+
+### Activity 4 — Frontend Session Persistence & 401 Expiration Handling
+- **Prompt Submitted to CodeZero (`frigga.code0`)**: *"Trace how `client/src/context/AuthContext.jsx`, `client/src/components/auth/RouteGuards.jsx`, and `client/src/services/api.js` handle JWT storage, session restoration on page refresh via `GET /api/auth/me`, and automatic logout on HTTP 401 responses."*
+- **How CodeZero Helped**: Traced token persistence under `localStorage['opsdesk-auth-token']`, the `isInitializing` guard that prevents route flicker while `GET /api/auth/me` resolves, and the Axios response interceptor callback that clears tokens and sets `authNotice` on `401` errors (excluding `/auth/login` and `/auth/register`).
+- **Independent Verification**: Checked `AuthContext.jsx`, `RouteGuards.jsx`, and `api.js` line-by-line, and verified session restoration and `401` redirect behavior via `oxlint` (`0` warnings/errors), `vite build`, and live UI login/refresh walkthroughs.
+- **Outcome**: Confirmed smooth session recovery across browser refreshes and immediate cleanup/redirection on expired or invalid tokens.
+
+### Activity 5 — Backend Test Coverage & Edge-Case Review
+- **Prompt Submitted to CodeZero (`frigga.code0`)**: *"Review `server/tests/auth.test.js` and `server/tests/incidents.test.js` and summarize which authentication, workflow transition, Reporter isolation, SLA, notification, and Admin RBAC cases are covered, plus any edge cases worth adding."*
+- **How CodeZero Helped**: Cataloged coverage across both test suites (JWT validation, rate limiting, role-escalation blocks, sequential IDs, Reporter isolation, search/pagination, workflow transitions, SLA breach logic, notification read states, Admin user role updates, and audit preservation) and suggested concrete edge-case checks.
+- **Independent Verification**: Executed `cd server; npm.cmd test` (`30/30` passing across both suites) and cross-checked CodeZero's summary against the actual test files—noting that user role updates use `PATCH /api/users/:id` (not `POST`), frontend `localStorage` behavior lives in `AuthContext.jsx`/`api.js` rather than `auth.test.js`, and archive audit entries log `type: 'Archive'` without a `changes` diff object.
+- **Outcome**: Verified full pass status on all `30` backend integration tests and documented future edge-case improvements.
 
 ---
 
