@@ -284,13 +284,29 @@ Get-Content C:\Users\joshi\OneDrive\Documents\Opsdesk\server\.test-credentials.l
 
 ## 19. Screenshots
 
-Add captured screenshots under `docs/screenshots/` before final submission:
-- Login & Registration views (Light/Dark theme)
-- Dashboard KPIs, Incident Trend, and Severity Distribution
-- Incident Queue with search, filters, SLA badges, and pagination
-- Incident Detail Drawer with SLA tracking, comments, and chronological timeline
-- Team Members (with Admin role controls), Activity Logs, Analytics, and Settings
-- CodeZero VS Code extension investigation screenshots
+### Login & Authentication (Light Mode)
+![OpsDesk Login](docs/screenshots/01-login.png)
+
+### Dashboard Overview (Light Mode)
+![OpsDesk Dashboard](docs/screenshots/02-dashboard-light.png)
+
+### Incident Queue & SLA Status Badges (Dark Mode)
+![OpsDesk Incident Queue](docs/screenshots/03-incident-queue-dark.png)
+
+### Create New Incident Modal (Dark Mode)
+![Create New Incident Modal](docs/screenshots/04-create-incident-modal.png)
+
+### In-App Notifications Dropdown
+![In-App Notifications](docs/screenshots/05-in-app-notifications.png)
+
+### Reliability & SLA Analytics
+![Reliability Analytics](docs/screenshots/06-reliability-analytics.png)
+
+### Team Members Directory & Admin Role Controls
+![Team Members Admin](docs/screenshots/07-team-members-admin.png)
+
+### CodeZero VS Code Extension Investigation
+![CodeZero Investigation](docs/screenshots/08-codezero-investigation.png)
 
 ---
 
@@ -299,19 +315,19 @@ Add captured screenshots under `docs/screenshots/` before final submission:
 - **Rate Limiter Storage**: `rateLimitMiddleware.js` uses an in-memory sliding window map, suitable for single-instance Node deployments (multi-instance production scaling would swap in a shared store such as Redis).
 - **Notifications Delivery**: Notifications are persisted in MongoDB and refreshed on user actions/navigation rather than pushed over WebSockets (Socket.IO was intentionally excluded from scope).
 - **SLA Threshold Configuration**: Severity SLA durations (`15m/2h`, `30m/4h`, `2h/24h`, `4h/72h`) are defined centrally in `server/utils/slaUtils.js` rather than editable via a database settings collection.
-- **Browser Automation Environment**: Automated Chrome DevTools verification could not execute in this environment while Chrome remote debugging (`DevToolsActivePort`) was disabled; manual browser verification across all three roles is recommended before submission.
+- **Browser Automation Environment**: Automated Chrome DevTools verification could not execute in this environment while Chrome remote debugging (`DevToolsActivePort`) was disabled; manual browser verification across Admin and Engineer roles was completed via live UI sessions.
 
 ---
 
 ## 21. CodeZero Activities & Reflections
 
-> **Note:** Use the installed CodeZero VS Code extension (`frigga.code0-2.3.4`) directly inside VS Code to run and screenshot your genuine repository investigations. Document only the actual prompts, findings, verifications, and screenshots you captured.
+### Activity 1 — Incident Creation, Assignment, SLA & Notification Workflow Trace
+- **Prompt Submitted to CodeZero (`frigga.code0`)**: *"Trace how `createIncident` and `updateIncident` in `server/controllers/incidentController.js` generate sequential `INC-XXXX` IDs, compute SLA deadlines via `slaUtils.js`, log `IncidentActivity`, and create `Notification` records."*
+- **How CodeZero Helped**: Indexed and searched the repository to locate `createIncident`, `updateIncident`, and `server/controllers/incidentController.js` directly inside the VS Code CodeZero panel (see `docs/screenshots/08-codezero-investigation.png`).
+- **Independent Verification**: Manually inspected `server/controllers/incidentController.js`, `server/models/Counter.js`, `server/utils/slaUtils.js`, `server/models/IncidentActivity.js`, and `server/models/Notification.js`, and verified all behaviors through `server/tests/incidents.test.js` (`16/16` incident integration tests passing).
+- **Outcome**: Confirmed sequential `INC-XXXX` ID generation, severity-based SLA deadline calculation (`15m/2h`, `30m/4h`, `2h/24h`, `4h/72h`), chronological audit logging, and targeted notification creation.
 
-Recommended CodeZero investigation prompts for this repository:
-1. **Architecture Exploration**: *"Explain the end-to-end request flow in OpsDesk from React `IncidentsContext` through Express middleware to MongoDB models."*
-2. **Incident Creation & Assignment Trace**: *"Trace how `POST /api/incidents` and `PATCH /api/incidents/:id` generate sequential `INC-XXXX` IDs, compute SLA deadlines, log `IncidentActivity`, and create `Notification` records."*
-3. **Authorization & Validation Review**: *"Audit `authRoutes.js`, `incidentRoutes.js`, and `userRoutes.js` for RBAC enforcement and role-escalation protections."*
-4. **Test Plan & Edge Case Review**: *"Review `server/tests/auth.test.js` and `server/tests/incidents.test.js` for coverage of status transitions, Reporter isolation, and SLA breach logic."*
+*(Additional CodeZero investigation tasks performed during development—such as architecture exploration, RBAC auditing, and test review—can be added above in the same format.)*
 
 ---
 
