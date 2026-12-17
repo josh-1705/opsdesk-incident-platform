@@ -1,0 +1,329 @@
+# OpsDesk — Engineering Incident Management & Resolution Platform
+
+OpsDesk is a full-stack MERN (MongoDB, Express 5, React 19, Node.js) engineering incident management platform built for operations teams to report, triage, investigate, track SLAs, and resolve production incidents with role-based access control and audit trails.
+
+---
+
+## Table of Contents
+
+1. [Project Overview](#1-project-overview)
+2. [Problem Statement](#2-problem-statement)
+3. [Project Objectives](#3-project-objectives)
+4. [Key Features](#4-key-features)
+5. [Technology Stack](#5-technology-stack)
+6. [Architecture Diagram](#6-architecture-diagram)
+7. [Application Workflow](#7-application-workflow)
+8. [User Roles & Permissions](#8-user-roles--permissions)
+9. [Database Collections & Relationships](#9-database-collections--relationships)
+10. [SLA Policy Rules](#10-sla-policy-rules)
+11. [API Overview](#11-api-overview)
+12. [Prerequisites](#12-prerequisites)
+13. [Installation Instructions](#13-installation-instructions)
+14. [Environment Variable Setup](#14-environment-variable-setup)
+15. [Backend Startup Instructions](#15-backend-startup-instructions)
+16. [Frontend Startup Instructions](#16-frontend-startup-instructions)
+17. [Test Instructions](#17-test-instructions)
+18. [Demo Account Setup (No Hardcoded Passwords)](#18-demo-account-setup-no-hardcoded-passwords)
+19. [Screenshots](#19-screenshots)
+20. [Known Limitations](#20-known-limitations)
+21. [CodeZero Activities & Reflections](#21-codezero-activities--reflections)
+22. [AI-Assisted Development Reflection](#22-ai-assisted-development-reflection)
+23. [Future Enhancements](#23-future-enhancements)
+
+---
+
+## 1. Project Overview
+
+OpsDesk centralizes engineering incident intake, severity classification, engineer assignment, root-cause documentation, SLA monitoring, in-app notifications, and chronological audit logging behind JWT authentication and server-enforced Role-Based Access Control (RBAC).
+
+---
+
+## 2. Problem Statement
+
+Engineering teams often triage production outages across fragmented chat threads, spreadsheets, and ad-hoc issue trackers. Without structured workflow transitions, ownership visibility, SLA countdowns, and immutable audit trails, critical incidents risk missed handoffs, delayed resolution, and incomplete post-incident records.
+
+---
+
+## 3. Project Objectives
+
+- Provide a fast, responsive incident command center with dark and light themes.
+- Enforce secure JWT authentication and strict backend RBAC across `Admin`, `Engineer`, and `Reporter` roles.
+- Persist incidents, sequential incident IDs (`INC-XXXX`), comments, notifications, and audit events in MongoDB Atlas.
+- Track severity-based SLA response and resolution deadlines automatically on the server.
+- Derive all dashboard KPIs, charts, MTTR metrics, and team workload counts from live database records.
+
+---
+
+## 4. Key Features
+
+- **JWT Authentication & Session Restoration**: Registration, login, bcrypt password hashing (`12` rounds), Bearer token verification, inactive-user rejection, `/api/auth/me` session rehydration, and sliding-window authentication rate limiting (`HTTP 429`).
+- **Full Incident Lifecycle**: `New → Assigned → Investigating → Resolved → Closed` (with controlled reopening to `Investigating`), sequential `INC-XXXX` IDs via an atomic MongoDB counter, root cause & resolution summaries, and Admin soft-archival (`isArchived: true`) that preserves audit history.
+- **Search, Filtering, Sorting & Pagination**: Server-side search by `incidentId` or `title`, multi-facet filtering (`severity`, `status`, `category`, `assignee`), sorting, and page-based pagination.
+- **Severity-Based SLA Tracking**: Automated `responseDeadline`, `resolutionDeadline`, `firstRespondedAt`, and live status (`On Track`, `At Risk`, `Breached`).
+- **In-App Notifications**: Database-backed notifications for assignments, status updates, resolutions, and comments with unread indicators, per-item read marking, and mark-all-read support.
+- **Live Analytics & Dashboard**: Real-time KPI summary cards, 14-day created vs. resolved trend chart, severity distribution donut chart, weekly MTTR trend, service volume breakdown, and SLA compliance summary.
+- **Team Directory & Admin Access Control**: Live user roster with active/resolved incident counts, role/search filters, and Admin-only role/active-status management (`PATCH /api/users/:id`).
+
+---
+
+## 5. Technology Stack
+
+| Layer | Technologies |
+| :--- | :--- |
+| **Frontend** | React 19, Vite 8, Tailwind CSS v4, React Router 7, Axios, Framer Motion, Lucide React, Recharts, Oxlint |
+| **Backend** | Node.js 26, Express 5, Mongoose 9, `bcryptjs`, `jsonwebtoken`, `express-validator`, `helmet`, `cors`, `morgan` |
+| **Database** | MongoDB Atlas (Mongoose ODM) |
+| **Testing** | Node.js built-in test runner (`node --test` + `node:assert/strict`) |
+
+---
+
+## 6. Architecture Diagram
+
+```mermaid
+flowchart LR
+  User["Browser (React 19 + Vite)"] -->|Axios + Bearer JWT| API["Express 5 API Server"]
+  subgraph Middleware["Security & Validation Pipeline"]
+    Helmet["Helmet & CORS"]
+    RateLimit["Auth Rate Limiter"]
+    AuthMW["JWT Protect Middleware"]
+    RoleMW["RBAC Authorize Middleware"]
+    ValMW["express-validator"]
+  end
+  API --> Middleware
+  Middleware --> Controllers["Controllers (Auth, Incidents, Users, Notifications)"]
+  Controllers --> SLA["SLA Calculator (slaUtils)"]
+  Controllers --> DB[("MongoDB Atlas")]
+  DB --> Collections["Users | Incidents | IncidentActivities | Notifications | Counters"]
+```
+
+---
+
+## 7. Application Workflow
+
+1. **Authentication**: Unauthenticated visitors are redirected to `/login` (or `/register`, which always provisions `Reporter` accounts). On refresh, `AuthProvider` verifies the stored JWT via `GET /api/auth/me`.
+2. **Incident Intake**: Any authenticated user creates an incident (`POST /api/incidents`). The server assigns a sequential `INC-XXXX` identifier, records `createdBy`, computes SLA deadlines, and logs an `Incident` audit entry.
+3. **Triage & Investigation**: An `Admin` assigns an `Engineer` (or `Admin`), automatically transitioning `New → Assigned` and dispatching an `Assignment` notification. Responders update status (`Assigned → Investigating → Resolved → Closed`), adjust severity, and document `rootCause` and `resolutionSummary`.
+4. **Collaboration & Audit**: Permitted users post comments (`POST /api/incidents/:id/comments`) and review the chronological investigation timeline (`IncidentActivity`) and in-app notification popover.
+5. **Archival**: An `Admin` can soft-archive an incident (`DELETE /api/incidents/:id`), removing it from active queues while preserving its audit trail in Activity Logs.
+
+---
+
+## 8. User Roles & Permissions
+
+| Capability | Admin | Engineer | Reporter |
+| :--- | :---: | :---: | :---: |
+| Register publicly | — | — | Yes (default role) |
+| Create incidents | Yes | Yes | Yes |
+| View all non-archived incidents | Yes | Yes | Own incidents only |
+| Search, filter, paginate & view stats | Yes (global) | Yes (global) | Own incidents only |
+| Update status, severity, root cause & resolution | Yes | Yes | No (`403`) |
+| Assign / reassign engineers | Yes | No (`403`) | No (`403`) |
+| Add comments | Yes | Yes | Own incidents only |
+| Archive incidents (`DELETE /api/incidents/:id`) | Yes | No (`403`) | No (`403`) |
+| Manage user roles & active status (`PATCH /api/users/:id`) | Yes (non-self) | No (`403`) | No (`403`) |
+
+---
+
+## 9. Database Collections & Relationships
+
+- **`users` (`User`)**: `name`, `email` (unique), `password` (`select: false`, bcrypt hash), `role` (`Admin | Engineer | Reporter`), `isActive`, `avatar`, timestamps.
+- **`counters` (`Counter`)**: `_id: "incidentId"`, atomic `seq` counter for unique `INC-XXXX` IDs.
+- **`incidents` (`Incident`)**: `incidentId` (unique), `title`, `description`, `category`, `severity`, `status`, `service`, `environment`, `rootCause`, `resolutionSummary`, `createdBy` → `User`, `assignedTo` → `User`, `updatedBy` → `User`, `archivedBy` → `User`, `firstRespondedAt`, `responseDeadline`, `resolutionDeadline`, `resolvedAt`, `closedAt`, `isArchived`, embedded `comments` (`author` → `User`, `text`, `createdAt`), timestamps, and indexes.
+- **`incidentactivities` (`IncidentActivity`)**: `incident` → `Incident`, `incidentId`, `actor` → `User`, `type`, `action`, `detail`, `changes`, `createdAt`.
+- **`notifications` (`Notification`)**: `recipient` → `User`, `actor` → `User`, `incident` → `Incident`, `incidentId`, `type`, `title`, `message`, `isRead`, `readAt`, timestamps.
+
+---
+
+## 10. SLA Policy Rules
+
+SLA targets are enforced server-side in `server/utils/slaUtils.js`:
+
+| Severity | Response Target | Resolution Target |
+| :--- | :---: | :---: |
+| **Critical** | 15 minutes | 2 hours |
+| **High** | 30 minutes | 4 hours |
+| **Medium** | 2 hours | 24 hours |
+| **Low** | 4 hours | 72 hours |
+
+- **Breached**: Active incident exceeded `resolutionDeadline` (or exceeded `responseDeadline` while still `New`), or finished incident resolved/closed after `resolutionDeadline`.
+- **At Risk**: Active incident has reached ≥ 75% of its resolution window (or ≥ 75% of response window while `New`).
+- **On Track**: Within all target thresholds.
+
+---
+
+## 11. API Overview
+
+### Health & Authentication
+- `GET /api/health` — API & MongoDB connection status.
+- `POST /api/auth/register` — Public `Reporter` registration (rate-limited, rejects `role !== "Reporter"`).
+- `POST /api/auth/login` — User login returning JWT & safe user profile (rate-limited).
+- `GET /api/auth/me` — Protected current-user profile endpoint.
+
+### Incidents & Analytics
+- `GET /api/incidents` — Paginated incidents (`page`, `limit`, `search`, `status`, `severity`, `category`, `assignee`, `sortBy`, `sortOrder`).
+- `GET /api/incidents/stats` — Live KPIs, SLA summary, severity/status distributions, 14-day trend, service volume, weekly MTTR, and preserved audit logs.
+- `GET /api/incidents/:id` — Incident details (by `_id` or `INC-XXXX`) with populated users, comments, SLA status, and chronological timeline.
+- `POST /api/incidents` — Create incident (`Admin` may optionally supply `assignedTo`).
+- `PATCH /api/incidents/:id` — Update permitted fields, status transitions, severity, or `Admin`-only assignment.
+- `DELETE /api/incidents/:id` — `Admin`-only soft-archival.
+- `POST /api/incidents/:id/comments` — Append investigation comment and emit notification/activity.
+
+### Users & Notifications
+- `GET /api/users` — Active team directory with assigned & resolved counts (`includeInactive=true` for Admins).
+- `PATCH /api/users/:id` — `Admin`-only role & active status management (prevents self-demotion/deactivation).
+- `GET /api/notifications` — Current user's notifications & unread count.
+- `PATCH /api/notifications/:id/read` — Mark single notification read.
+- `PATCH /api/notifications/read-all` — Mark all notifications read.
+
+---
+
+## 12. Prerequisites
+
+- **Node.js** `v20+` (developed and tested on Node.js `v26.15.0`)
+- **npm** (`npm.cmd` on Windows PowerShell if script execution policy restricts `npm.ps1`)
+- **MongoDB Atlas** cluster (or local MongoDB URI)
+
+---
+
+## 13. Installation Instructions
+
+```powershell
+# 1. Clone the repository
+git clone <your-repo-url>
+cd Opsdesk
+
+# 2. Install backend dependencies
+cd server
+npm.cmd install
+
+# 3. Install frontend dependencies
+cd ..\client
+npm.cmd install
+```
+
+---
+
+## 14. Environment Variable Setup
+
+Copy `server/.env.example` to `server/.env` and provide your own values (never commit `server/.env`):
+
+```env
+PORT=5000
+NODE_ENV=development
+MONGODB_URI=mongodb+srv://<username>:<password>@<cluster-url>/opsdesk
+JWT_SECRET=replace_with_a_long_random_secret
+JWT_EXPIRES_IN=1d
+CLIENT_URL=http://localhost:5173
+```
+
+Optional frontend override (`client/.env`, defaults to `http://localhost:5000/api` if omitted):
+
+```env
+VITE_API_URL=http://localhost:5000/api
+```
+
+---
+
+## 15. Backend Startup Instructions
+
+```powershell
+cd C:\Users\joshi\OneDrive\Documents\Opsdesk\server
+npm.cmd run dev
+```
+
+The API listens on `http://localhost:5000` (health check: `GET http://localhost:5000/api/health`).
+
+---
+
+## 16. Frontend Startup Instructions
+
+In a second terminal:
+
+```powershell
+cd C:\Users\joshi\OneDrive\Documents\Opsdesk\client
+npm.cmd run dev
+```
+
+Open **`http://localhost:5173/`** in your browser.
+
+---
+
+## 17. Test Instructions
+
+### Backend Integration Tests
+```powershell
+cd C:\Users\joshi\OneDrive\Documents\Opsdesk\server
+npm.cmd test
+```
+
+### Frontend Lint & Production Build
+```powershell
+cd C:\Users\joshi\OneDrive\Documents\Opsdesk\client
+npm.cmd run lint
+npm.cmd run build
+```
+
+---
+
+## 18. Demo Account Setup (No Hardcoded Passwords)
+
+An idempotent setup script (`server/scripts/setupTestEnvironment.js`) creates or safely updates the three role-based test accounts (`Admin`, `Engineer`, `Reporter`) and seeds sample incidents (`INC-1007` through `INC-1010`) without duplicating existing data or altering existing accounts like `Carson Harrison`:
+
+```powershell
+cd C:\Users\joshi\OneDrive\Documents\Opsdesk\server
+npm.cmd run seed:test
+```
+
+Passwords are **never hardcoded or printed to logs**. The script reads optional PowerShell environment overrides (`OPSDESK_ADMIN_PASSWORD`, `OPSDESK_ENGINEER_PASSWORD`, `OPSDESK_REPORTER_PASSWORD`) or generates random 16-character passwords locally and writes them to the git-ignored file `server/.test-credentials.local.json`:
+
+```powershell
+Get-Content C:\Users\joshi\OneDrive\Documents\Opsdesk\server\.test-credentials.local.json
+```
+
+---
+
+## 19. Screenshots
+
+Add captured screenshots under `docs/screenshots/` before final submission:
+- Login & Registration views (Light/Dark theme)
+- Dashboard KPIs, Incident Trend, and Severity Distribution
+- Incident Queue with search, filters, SLA badges, and pagination
+- Incident Detail Drawer with SLA tracking, comments, and chronological timeline
+- Team Members (with Admin role controls), Activity Logs, Analytics, and Settings
+- CodeZero VS Code extension investigation screenshots
+
+---
+
+## 20. Known Limitations
+
+- **Rate Limiter Storage**: `rateLimitMiddleware.js` uses an in-memory sliding window map, suitable for single-instance Node deployments (multi-instance production scaling would swap in a shared store such as Redis).
+- **Notifications Delivery**: Notifications are persisted in MongoDB and refreshed on user actions/navigation rather than pushed over WebSockets (Socket.IO was intentionally excluded from scope).
+- **SLA Threshold Configuration**: Severity SLA durations (`15m/2h`, `30m/4h`, `2h/24h`, `4h/72h`) are defined centrally in `server/utils/slaUtils.js` rather than editable via a database settings collection.
+- **Browser Automation Environment**: Automated Chrome DevTools verification could not execute in this environment while Chrome remote debugging (`DevToolsActivePort`) was disabled; manual browser verification across all three roles is recommended before submission.
+
+---
+
+## 21. CodeZero Activities & Reflections
+
+> **Note:** Use the installed CodeZero VS Code extension (`frigga.code0-2.3.4`) directly inside VS Code to run and screenshot your genuine repository investigations. Document only the actual prompts, findings, verifications, and screenshots you captured.
+
+Recommended CodeZero investigation prompts for this repository:
+1. **Architecture Exploration**: *"Explain the end-to-end request flow in OpsDesk from React `IncidentsContext` through Express middleware to MongoDB models."*
+2. **Incident Creation & Assignment Trace**: *"Trace how `POST /api/incidents` and `PATCH /api/incidents/:id` generate sequential `INC-XXXX` IDs, compute SLA deadlines, log `IncidentActivity`, and create `Notification` records."*
+3. **Authorization & Validation Review**: *"Audit `authRoutes.js`, `incidentRoutes.js`, and `userRoutes.js` for RBAC enforcement and role-escalation protections."*
+4. **Test Plan & Edge Case Review**: *"Review `server/tests/auth.test.js` and `server/tests/incidents.test.js` for coverage of status transitions, Reporter isolation, and SLA breach logic."*
+
+---
+
+## 22. AI-Assisted Development Reflection
+
+AI-assisted tooling accelerated boilerplate wiring, test authoring, and cross-file consistency checks across the MERN stack. Every generated change—especially authentication middleware, MongoDB atomic counters, SLA calculations, RBAC guards, and React context synchronization—was independently reviewed and verified using automated integration tests (`node --test`), static analysis (`oxlint`), and production bundling (`vite build`).
+
+---
+
+## 23. Future Enhancements
+
+- Real-time WebSocket updates for live incident queues and instant notification badges.
+- Per-organization configurable SLA policies stored in MongoDB.
+- Incident postmortem export (Markdown/PDF) and CSV audit log export.
+- Paginated Activity Logs API endpoint for large-scale audit streams.
