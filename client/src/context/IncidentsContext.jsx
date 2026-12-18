@@ -1,4 +1,5 @@
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { IncidentsContext } from './incidentsContextValue';
 import { useAuth } from '../hooks/useAuth';
 import {
@@ -59,8 +60,13 @@ const EMPTY_DASHBOARD = {
   recentActivity: [],
 };
 
+const BACKGROUND_REFRESH_MS = 30000;
+
 export function IncidentsProvider({ children }) {
   const { user: authUser, isAuthenticated } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const selectedIncidentId = searchParams.get('incident') || null;
+
   const currentUser = useMemo(
     () =>
       authUser || {
@@ -83,12 +89,10 @@ export function IncidentsProvider({ children }) {
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
 
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-  const [selectedIncidentId, setSelectedIncidentId] = useState(null);
   const [selectedIncident, setSelectedIncident] = useState(null);
 
   const [isLoadingIncidents, setIsLoadingIncidents] = useState(false);
   const [isLoadingStats, setIsLoadingStats] = useState(false);
-  const [isLoadingDetail, setIsLoadingDetail] = useState(false);
   const [incidentsError, setIncidentsError] = useState('');
   const [toast, setToast] = useState(null);
 
@@ -259,6 +263,75 @@ export function IncidentsProvider({ children }) {
     };
   }, [isAuthenticated, currentUser?.role]);
 
+  // Background refresh for notifications and live SLA/stats on focus or 30s interval
+  useEffect(() => {
+    if (!isAuthenticated) return undefined;
+
+    let isMounted = true;
+    const syncBackground = () => {
+      if (document.visibilityState === 'hidden') return;
+      Promise.all([notificationsApi.list(), incidentsApi.getStats()])
+        .then(([notifRes, statsRes]) => {
+          if (!isMounted) return;
+          setRawNotifications(notifRes.notifications || []);
+          setUnreadNotificationCount(notifRes.unreadCount || 0);
+          setDashboardData({
+            stats: statsRes.stats || EMPTY_DASHBOARD.stats,
+            slaSummary: statsRes.slaSummary || EMPTY_DASHBOARD.slaSummary,
+            severityDistribution:
+              statsRes.severityDistribution || EMPTY_DASHBOARD.severityDistribution,
+            statusDistribution: statsRes.statusDistribution || [],
+            trend: statsRes.trend || [],
+            serviceVolume: statsRes.serviceVolume || [],
+            weeklyMttr: statsRes.weeklyMttr || [],
+            recentActivity: statsRes.recentActivity || [],
+          });
+        })
+        .catch(() => {
+          // Silent background refresh
+        });
+    };
+
+    const intervalId = setInterval(syncBackground, BACKGROUND_REFRESH_MS);
+    window.addEventListener('focus', syncBackground);
+
+    return () => {
+      isMounted = false;
+      clearInterval(intervalId);
+      window.removeEventListener('focus', syncBackground);
+    };
+  }, [isAuthenticated]);
+
+  const handleSelectIncidentId = useCallback(
+    (nextId) => {
+      if (!nextId) {
+        setSelectedIncident(null);
+        setSearchParams(
+          (prev) => {
+            if (!prev.has('incident')) return prev;
+            const next = new URLSearchParams(prev);
+            next.delete('incident');
+            return next;
+          },
+          { replace: true }
+        );
+        return;
+      }
+
+      const matched = incidents.find(
+        (item) => item.id === nextId || item.incidentId === nextId
+      );
+      const urlKey = matched?.incidentId || nextId;
+      setSelectedIncident(null);
+      setSearchParams((prev) => {
+        const next = new URLSearchParams(prev);
+        next.set('incident', urlKey);
+        return next;
+      });
+    },
+    [incidents, setSearchParams]
+  );
+
   // Load full detail (populated reporter, assignee, comments, chronological timeline)
   useEffect(() => {
     if (!isAuthenticated || !selectedIncidentId) return undefined;
@@ -275,30 +348,29 @@ export function IncidentsProvider({ children }) {
         if (!isMounted) return;
         const parsed = extractApiError(error, 'Unable to load incident details.');
         showToast('error', parsed.message);
-        setSelectedIncidentId(null);
         setSelectedIncident(null);
-      })
-      .finally(() => {
-        if (isMounted) {
-          setIsLoadingDetail(false);
-        }
+        setSearchParams(
+          (prev) => {
+            if (!prev.has('incident')) return prev;
+            const next = new URLSearchParams(prev);
+            next.delete('incident');
+            return next;
+          },
+          { replace: true }
+        );
       });
 
     return () => {
       isMounted = false;
     };
-  }, [isAuthenticated, selectedIncidentId, showToast]);
+  }, [isAuthenticated, selectedIncidentId, showToast, setSearchParams]);
 
-  const handleSelectIncidentId = useCallback((nextId) => {
-    setSelectedIncidentId(nextId);
-    if (!nextId) {
-      setSelectedIncident(null);
-      setIsLoadingDetail(false);
-    } else {
-      setSelectedIncident(null);
-      setIsLoadingDetail(true);
-    }
-  }, []);
+  const isLoadingDetail = Boolean(
+    selectedIncidentId &&
+      (!selectedIncident ||
+        (selectedIncident.id !== selectedIncidentId &&
+          selectedIncident.incidentId !== selectedIncidentId))
+  );
 
   const syncIncidentAfterMutation = useCallback(
     async (updatedIncident) => {
@@ -350,8 +422,7 @@ export function IncidentsProvider({ children }) {
   const archiveIncident = useCallback(
     async (incidentId) => {
       const data = await incidentsApi.archive(incidentId);
-      setSelectedIncidentId(null);
-      setSelectedIncident(null);
+      handleSelectIncidentId(null);
       await Promise.all([
         fetchIncidents(),
         fetchStats(),
@@ -360,7 +431,7 @@ export function IncidentsProvider({ children }) {
       ]);
       showToast('success', data.message || 'Incident archived.');
     },
-    [fetchIncidents, fetchStats, fetchUsers, fetchNotifications, showToast]
+    [handleSelectIncidentId, fetchIncidents, fetchStats, fetchUsers, fetchNotifications, showToast]
   );
 
   const addComment = useCallback(

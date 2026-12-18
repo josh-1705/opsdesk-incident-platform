@@ -3,6 +3,7 @@ import { ThemeProvider } from './context/ThemeContext';
 import { AuthProvider } from './context/AuthContext';
 import { IncidentsProvider } from './context/IncidentsContext';
 import { useAuth } from './hooks/useAuth';
+import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { ProtectedRoute, GuestRoute } from './components/auth/RouteGuards';
 import { AppShell } from './components/layout/AppShell';
 import { DashboardPage } from './pages/DashboardPage';
@@ -21,31 +22,33 @@ function IncidentsProviderWithAuth({ children }) {
 
 export default function App() {
   return (
-    <ThemeProvider>
-      <AuthProvider>
-        <IncidentsProviderWithAuth>
-          <BrowserRouter>
-            <Routes>
-              <Route element={<GuestRoute />}>
-                <Route path="/login" element={<LoginPage />} />
-                <Route path="/register" element={<RegisterPage />} />
-              </Route>
-
-              <Route element={<ProtectedRoute />}>
-                <Route element={<AppShell />}>
-                  <Route path="/" element={<DashboardPage />} />
-                  <Route path="/incidents" element={<IncidentsPage />} />
-                  <Route path="/team" element={<TeamMembersPage />} />
-                  <Route path="/activity" element={<ActivityLogsPage />} />
-                  <Route path="/analytics" element={<AnalyticsPage />} />
-                  <Route path="/settings" element={<SettingsPage />} />
-                  <Route path="*" element={<Navigate to="/" replace />} />
+    <ErrorBoundary>
+      <ThemeProvider>
+        <BrowserRouter>
+          <AuthProvider>
+            <IncidentsProviderWithAuth>
+              <Routes>
+                <Route element={<GuestRoute />}>
+                  <Route path="/login" element={<LoginPage />} />
+                  <Route path="/register" element={<RegisterPage />} />
                 </Route>
-              </Route>
-            </Routes>
-          </BrowserRouter>
-        </IncidentsProviderWithAuth>
-      </AuthProvider>
-    </ThemeProvider>
+
+                <Route element={<ProtectedRoute />}>
+                  <Route element={<AppShell />}>
+                    <Route path="/" element={<DashboardPage />} />
+                    <Route path="/incidents" element={<IncidentsPage />} />
+                    <Route path="/team" element={<TeamMembersPage />} />
+                    <Route path="/activity" element={<ActivityLogsPage />} />
+                    <Route path="/analytics" element={<AnalyticsPage />} />
+                    <Route path="/settings" element={<SettingsPage />} />
+                    <Route path="*" element={<Navigate to="/" replace />} />
+                  </Route>
+                </Route>
+              </Routes>
+            </IncidentsProviderWithAuth>
+          </AuthProvider>
+        </BrowserRouter>
+      </ThemeProvider>
+    </ErrorBoundary>
   );
 }

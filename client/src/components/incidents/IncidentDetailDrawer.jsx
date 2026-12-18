@@ -13,6 +13,9 @@ import {
   History,
   FileText,
   User,
+  Copy,
+  Check,
+  RotateCcw,
 } from 'lucide-react';
 import { useIncidents } from '../../hooks/useIncidents';
 import { extractApiError } from '../../services/api';
@@ -104,6 +107,11 @@ function IncidentDrawerBody({
 
   const assigneeMeta = getAssigneeMeta(selectedIncident.assignedTo);
   const allowedTransitions = ALLOWED_STATUS_TRANSITIONS[selectedIncident.status] || [];
+  const isReopenable =
+    selectedIncident.status === 'Resolved' || selectedIncident.status === 'Closed';
+  const hasUnsavedNotes =
+    rootCauseDraft.trim() !== (selectedIncident.rootCause || '').trim() ||
+    resolutionDraft.trim() !== (selectedIncident.resolutionSummary || '').trim();
 
   return (
     <>
@@ -232,6 +240,7 @@ function IncidentDrawerBody({
             {INCIDENT_STATUSES.map((status) => {
               const isCurrent = selectedIncident.status === status;
               const isTransitionValid = allowedTransitions.includes(status);
+              const isReopenAction = isReopenable && status === 'Investigating';
               const disabled =
                 !canModifyIncident || isMutating || isCurrent || !isTransitionValid;
 
@@ -247,10 +256,12 @@ function IncidentDrawerBody({
                         ? 'Current status'
                         : !isTransitionValid
                           ? `Cannot transition from ${selectedIncident.status} to ${status}`
-                          : `Transition to ${status}`
+                          : isReopenAction
+                            ? 'Reopen incident for further investigation'
+                            : `Transition to ${status}`
                   }
                   onClick={() => runIncidentUpdate({ status })}
-                  className={`rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
+                  className={`inline-flex items-center justify-center gap-1 rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
                     isCurrent
                       ? 'border-indigo-600 bg-indigo-50 text-indigo-700 dark:border-indigo-400 dark:bg-indigo-950/60 dark:text-indigo-300'
                       : !canModifyIncident || !isTransitionValid
@@ -258,7 +269,8 @@ function IncidentDrawerBody({
                         : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300 dark:hover:bg-zinc-800'
                   }`}
                 >
-                  {status}
+                  {isReopenAction && <RotateCcw className="h-3 w-3" />}
+                  {isReopenAction ? 'Reopen Incident' : status}
                 </button>
               );
             })}
@@ -381,8 +393,8 @@ function IncidentDrawerBody({
               <div className="flex justify-end">
                 <button
                   type="submit"
-                  disabled={isMutating}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-slate-800 disabled:opacity-60 dark:bg-indigo-600 dark:hover:bg-indigo-500"
+                  disabled={isMutating || !hasUnsavedNotes}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-indigo-600 dark:hover:bg-indigo-500"
                 >
                   {isMutating && <Loader2 className="h-3 w-3 animate-spin" />}
                   Save Notes
@@ -569,7 +581,10 @@ export function IncidentDetailDrawer() {
     addComment,
     assignableUsers,
     currentUser,
+    showToast,
   } = useIncidents();
+
+  const [copiedLink, setCopiedLink] = useState(false);
 
   const isOpen = Boolean(selectedIncidentId);
   const isAdmin = currentUser?.role === 'Admin';
@@ -588,7 +603,21 @@ export function IncidentDetailDrawer() {
   }, [isOpen, setSelectedIncidentId]);
 
   const handleClose = () => {
+    setCopiedLink(false);
     setSelectedIncidentId(null);
+  };
+
+  const handleCopyIncidentLink = async () => {
+    if (!selectedIncident) return;
+    const shareUrl = `${window.location.origin}/incidents?incident=${encodeURIComponent(selectedIncident.incidentId)}`;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopiedLink(true);
+      showToast('success', `Copied link for ${selectedIncident.incidentId}`);
+      setTimeout(() => setCopiedLink(false), 2000);
+    } catch {
+      showToast('error', 'Unable to copy link to clipboard.');
+    }
   };
 
   return (
@@ -625,6 +654,19 @@ export function IncidentDetailDrawer() {
                       <span className="font-mono text-xs font-semibold text-indigo-600 dark:text-indigo-400">
                         {selectedIncident.incidentId}
                       </span>
+                      <button
+                        type="button"
+                        onClick={handleCopyIncidentLink}
+                        title="Copy direct incident link"
+                        aria-label={`Copy link for ${selectedIncident.incidentId}`}
+                        className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+                      >
+                        {copiedLink ? (
+                          <Check className="h-3 w-3 text-emerald-500" />
+                        ) : (
+                          <Copy className="h-3 w-3" />
+                        )}
+                      </button>
                       <PriorityBadge priority={selectedIncident.severity} />
                       <StatusBadge status={selectedIncident.status} />
                       {selectedIncident.sla && <SlaBadge status={selectedIncident.sla.status} />}

@@ -77,6 +77,13 @@ app.use((err, req, res, next) => {
     });
   }
 
+  if (err.name === 'CastError') {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid identifier format',
+    });
+  }
+
   return res.status(err.status || 500).json({
     success: false,
     message:
@@ -92,9 +99,25 @@ const startServer = async () => {
 
   const PORT = process.env.PORT || 5000;
 
-  return app.listen(PORT, () => {
+  const httpServer = app.listen(PORT, () => {
     console.log(`OpsDesk API running at http://localhost:${PORT}`);
   });
+
+  const shutdown = async (signal) => {
+    console.log(`\n${signal} received. Shutting down OpsDesk API gracefully...`);
+    httpServer.close(async () => {
+      try {
+        await require('mongoose').connection.close();
+      } finally {
+        process.exit(0);
+      }
+    });
+  };
+
+  process.once('SIGINT', () => shutdown('SIGINT'));
+  process.once('SIGTERM', () => shutdown('SIGTERM'));
+
+  return httpServer;
 };
 
 if (require.main === module) {

@@ -5,6 +5,7 @@
   "main": "index.js",
   "scripts": {
     "test": "node --test",
+    "test:unit": "node --test tests/unit.test.js",
     "seed:test": "node scripts/setupTestEnvironment.js",
     "start": "node server.js",
     "dev": "node --watch server.js"

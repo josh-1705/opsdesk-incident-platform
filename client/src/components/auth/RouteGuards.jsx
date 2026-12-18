@@ -39,7 +39,8 @@ export function GuestRoute() {
   }
 
   if (isAuthenticated) {
-    const destination = location.state?.from?.pathname || '/';
+    const from = location.state?.from;
+    const destination = from ? `${from.pathname}${from.search || ''}` : '/';
     return <Navigate to={destination} replace />;
   }
 

@@ -62,7 +62,8 @@ export function LoginPage() {
     setIsSubmitting(true);
     try {
       await login({ email: email.trim(), password });
-      const destination = location.state?.from?.pathname || '/';
+      const from = location.state?.from;
+      const destination = from ? `${from.pathname}${from.search || ''}` : '/';
       navigate(destination, { replace: true });
     } catch (error) {
       const parsed = extractApiError(error, 'Unable to sign in. Check your credentials.');

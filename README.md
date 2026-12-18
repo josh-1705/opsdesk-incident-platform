@@ -250,10 +250,11 @@ Open **`http://localhost:5173/`** in your browser.
 
 ## 17. Test Instructions
 
-### Backend Integration Tests
+### Backend Unit & Integration Tests
 ```powershell
 cd C:\Users\joshi\OneDrive\Documents\Opsdesk\server
-npm.cmd test
+npm.cmd run test:unit   # CI-safe unit tests (no database required)
+npm.cmd test            # Full unit + MongoDB Atlas integration suite (35 tests)
 ```
 
 ### Frontend Lint & Production Build
