@@ -56,13 +56,14 @@ Engineering teams often triage production outages across fragmented chat threads
 
 ## 4. Key Features
 
-- **JWT Authentication & Session Restoration**: Registration, login, bcrypt password hashing (`12` rounds), Bearer token verification, inactive-user rejection, `/api/auth/me` session rehydration, and sliding-window authentication rate limiting (`HTTP 429`).
-- **Full Incident Lifecycle**: `New → Assigned → Investigating → Resolved → Closed` (with controlled reopening to `Investigating`), sequential `INC-XXXX` IDs via an atomic MongoDB counter, root cause & resolution summaries, and Admin soft-archival (`isArchived: true`) that preserves audit history.
+- **JWT Authentication & Session Restoration**: Registration (`Reporter`-only enforcement), login, bcrypt hashing (`12` rounds), Bearer token verification, inactive-user rejection, `/api/auth/me` session rehydration, and sliding-window authentication rate limiting (`HTTP 429`).
+- **Full Incident Lifecycle**: `New → Assigned → Investigating → Resolved → Closed` (with explicit reopening to `Investigating`), sequential `INC-XXXX` IDs via an atomic MongoDB counter, URL-synced deep links (`?incident=INC-XXXX`) with copy-link support, root cause & resolution summaries, and Admin soft-archival (`isArchived: true`) that preserves audit history.
 - **Search, Filtering, Sorting & Pagination**: Server-side search by `incidentId` or `title`, multi-facet filtering (`severity`, `status`, `category`, `assignee`), sorting, and page-based pagination.
 - **Severity-Based SLA Tracking**: Automated `responseDeadline`, `resolutionDeadline`, `firstRespondedAt`, and live status (`On Track`, `At Risk`, `Breached`).
-- **In-App Notifications**: Database-backed notifications for assignments, status updates, resolutions, and comments with unread indicators, per-item read marking, and mark-all-read support.
+- **In-App Notifications**: Database-backed notifications for assignments, status updates, resolutions, and comments with unread indicators, background focus/interval refresh, per-item read marking, and mark-all-read support.
 - **Live Analytics & Dashboard**: Real-time KPI summary cards, 14-day created vs. resolved trend chart, severity distribution donut chart, weekly MTTR trend, service volume breakdown, and SLA compliance summary.
 - **Team Directory & Admin Access Control**: Live user roster with active/resolved incident counts, role/search filters, and Admin-only role/active-status management (`PATCH /api/users/:id`).
+- **Reliability & CI Automation**: React `ErrorBoundary` recovery UI, graceful `SIGINT`/`SIGTERM` server shutdown, and a GitHub Actions CI workflow (`.github/workflows/ci.yml`) running unit tests, `oxlint`, and production builds.
 
 ---
 
